@@ -1,12 +1,37 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useState, useContext, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const AuthContext = createContext(null);
+
+const SEED_USER = {
+  id: 'seed-admin',
+  name: 'Admin',
+  surname: 'User',
+  email: 'admin@email.pt',
+  password: 'admin',
+  phone: '999 999 999',
+  street: 'Rua da Administração, 1',
+  postal: '1000-001',
+  city: 'Lisboa',
+  country: 'Portugal',
+};
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
+
+  // Seed default admin user on first launch
+  useEffect(() => {
+    (async () => {
+      const stored = await AsyncStorage.getItem('users');
+      const users = stored ? JSON.parse(stored) : [];
+      if (!users.find(u => u.email === SEED_USER.email)) {
+        users.push(SEED_USER);
+        await AsyncStorage.setItem('users', JSON.stringify(users));
+      }
+    })();
+  }, []);
 
   const login = async (email, password) => {
     const stored = await AsyncStorage.getItem('users');

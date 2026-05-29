@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme';
 
 export default function AccountsScreen() {
-  const { accounts, createAccount, user } = useAuth();
+  const { accounts, createAccount, refreshAccounts, user, loading: apiLoading } = useAuth();
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [accountName, setAccountName] = useState('');
   const [deposit, setDeposit] = useState('');
@@ -30,12 +30,19 @@ export default function AccountsScreen() {
       });
       setAccountName('');
       setDeposit('');
-      Alert.alert('Success', 'Account created successfully!');
+      Alert.alert('Success', 'Account created! Balances refreshed from server.');
     } catch (e) {
       Alert.alert('Error', e.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRefresh = async () => {
+    setLoading(true);
+    try { await refreshAccounts(); }
+    catch (e) { Alert.alert('Error', e.message); }
+    finally { setLoading(false); }
   };
 
   return (
@@ -45,6 +52,9 @@ export default function AccountsScreen() {
           <Text style={styles.balanceLabel}>Total Balance EUR</Text>
           <Text style={styles.balanceAmount}>€ {totalBalance.toFixed(2)}</Text>
           <Text style={styles.balanceSub}>{accounts.length} account{accounts.length !== 1 ? 's' : ''}</Text>
+          <TouchableOpacity style={styles.refreshBtn} onPress={handleRefresh} disabled={loading || apiLoading}>
+            <Text style={styles.refreshText}>{(loading || apiLoading) ? 'Refreshing…' : '↻ Refresh'}</Text>
+          </TouchableOpacity>
         </View>
 
         {accounts.length > 0 && (
@@ -126,6 +136,8 @@ const styles = StyleSheet.create({
   balanceLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 14, marginBottom: 4 },
   balanceAmount: { color: '#fff', fontSize: 36, fontWeight: '900' },
   balanceSub: { color: 'rgba(255,255,255,0.65)', fontSize: 13, marginTop: 4 },
+  refreshBtn: { marginTop: 10, backgroundColor: 'rgba(255,255,255,0.15)', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20 },
+  refreshText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   section: { padding: 16 },
   sectionTitle: {
     fontSize: 18, fontWeight: '800', color: COLORS.text,

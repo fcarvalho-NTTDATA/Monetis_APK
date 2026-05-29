@@ -4,13 +4,31 @@ import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme';
 
 export default function SettingsScreen({ navigation }) {
-  const { user, logout } = useAuth();
+  const { user, logout, deleteAccount } = useAuth();
 
   const handleLogout = () => {
     Alert.alert('Log out', 'Are you sure you want to log out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: () => { logout(); navigation.replace('Auth'); } },
+      { text: 'Log out', style: 'destructive', onPress: async () => { await logout(); navigation.replace('Auth'); } },
     ]);
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'This will permanently delete your account and all data from the MONETIS server. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: async () => {
+          try {
+            await deleteAccount();
+            navigation.replace('Auth');
+          } catch (e) {
+            Alert.alert('Error', e.message);
+          }
+        }},
+      ]
+    );
   };
 
   return (
@@ -48,6 +66,11 @@ export default function SettingsScreen({ navigation }) {
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
         <Text style={styles.logoutIcon}>🚪</Text>
         <Text style={styles.logoutText}>Log out</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteAccount}>
+        <Text style={styles.logoutIcon}>🗑️</Text>
+        <Text style={styles.deleteText}>Delete Account</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -113,4 +136,10 @@ const styles = StyleSheet.create({
   },
   logoutIcon: { fontSize: 20 },
   logoutText: { color: COLORS.error, fontSize: 16, fontWeight: '700' },
+  deleteBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    marginHorizontal: 16, marginBottom: 32, padding: 14, borderRadius: 12,
+    backgroundColor: '#FFF1F1', borderWidth: 1, borderColor: '#FECACA', gap: 8,
+  },
+  deleteText: { color: '#7F1D1D', fontSize: 16, fontWeight: '700' },
 });

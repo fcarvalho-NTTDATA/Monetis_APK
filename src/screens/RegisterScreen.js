@@ -6,13 +6,37 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme';
 
-const COUNTRIES = ['Portugal', 'Spain', 'France', 'Germany', 'Italy', 'United Kingdom', 'Netherlands', 'Belgium', 'Other'];
+// { code: ISO-2, label: display name } — codes must match server ibanCodes keys
+const COUNTRIES = [
+  { code: 'PT', label: 'Portugal' },
+  { code: 'ES', label: 'Spain' },
+  { code: 'FR', label: 'France' },
+  { code: 'DE', label: 'Germany' },
+  { code: 'IT', label: 'Italy' },
+  { code: 'GB', label: 'United Kingdom' },
+  { code: 'NL', label: 'Netherlands' },
+  { code: 'BE', label: 'Belgium' },
+  { code: 'AT', label: 'Austria' },
+  { code: 'CH', label: 'Switzerland' },
+  { code: 'SE', label: 'Sweden' },
+  { code: 'NO', label: 'Norway' },
+  { code: 'DK', label: 'Denmark' },
+  { code: 'FI', label: 'Finland' },
+  { code: 'PL', label: 'Poland' },
+  { code: 'CZ', label: 'Czech Republic' },
+  { code: 'RO', label: 'Romania' },
+  { code: 'HU', label: 'Hungary' },
+  { code: 'GR', label: 'Greece' },
+  { code: 'BR', label: 'Brazil' },
+  { code: 'LU', label: 'Luxembourg' },
+  { code: 'IE', label: 'Ireland' },
+];
 
 export default function RegisterScreen({ navigation }) {
   const { register } = useAuth();
   const [form, setForm] = useState({
     name: '', surname: '', email: '', phone: '',
-    street: '', postal: '', city: '', country: 'Portugal',
+    street: '', postal: '', city: '', country: 'PT',
     password: '', confirmPassword: '',
   });
   const [loading, setLoading] = useState(false);
@@ -87,14 +111,19 @@ export default function RegisterScreen({ navigation }) {
 
           <Text style={styles.label}>Country</Text>
           <TouchableOpacity style={styles.select} onPress={() => setShowCountry(!showCountry)}>
-            <Text style={styles.selectText}>{form.country}</Text>
+            <Text style={styles.selectText}>
+              {COUNTRIES.find(c => c.code === form.country)?.label || form.country}
+            </Text>
             <Text style={styles.selectArrow}>{showCountry ? '▲' : '▼'}</Text>
           </TouchableOpacity>
           {showCountry && (
             <View style={styles.dropdown}>
               {COUNTRIES.map(c => (
-                <TouchableOpacity key={c} style={styles.dropItem} onPress={() => { update('country', c); setShowCountry(false); }}>
-                  <Text style={[styles.dropText, form.country === c && styles.dropTextActive]}>{c}</Text>
+                <TouchableOpacity key={c.code} style={styles.dropItem}
+                  onPress={() => { update('country', c.code); setShowCountry(false); }}>
+                  <Text style={[styles.dropText, form.country === c.code && styles.dropTextActive]}>
+                    {c.label} ({c.code})
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>

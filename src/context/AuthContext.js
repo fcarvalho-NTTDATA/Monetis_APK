@@ -84,21 +84,60 @@ export function AuthProvider({ children }) {
     if (!user) return;
     const ibanData = await apiGetIbans(user.email, user.password);
     const mapped = normaliseIbanResponse(ibanData);
-    setAccounts(mapped);
-    return mapped;
+
+    // Merge with locally-stored balances (API doesn't return balance field)
+    const storedBalances = await AsyncStorage.getItem(`balances_${user.email}`);
+    const balanceMap = storedBalances ? JSON.parse(storedBalances) : {};
+    const merged = mapped.map(acc => ({
+      ...acc,
+      balance: balanceMap[acc.iban] ?? acc.balance,
+    }));
+
+    setAccounts(merged);
+    return merged;
+  };
+
+  // ── Persist balance locally after create/transfer ─────────────────────────
+  const saveBalances = async (accs) => {
+    const map = {};
+    accs.forEach(a => { map[a.iban] = a.balance; });
+    await AsyncStorage.setItem(`balances_${user.email}`, JSON.stringify(map));
   };
 
   // ── Create account ─────────────────────────────────────────────────────────
   const createAccount = async (accountData) => {
     setLoading(true);
     try {
+      // 1. Top up the checking account first (server requires checking balance
+      //    before creating sub-accounts from it)
+      await apiAddMoney(
+        user.email,
+        user.password,
+        parseFloat(accountData.initialDeposit),
+      );
+
+      // 2. Create the account — server moves funds from checking
       await apiCreateAccount(
         user.email,
         user.password,
         accountData.accountName,
-        accountData.initialDeposit,
+        parseFloat(accountData.initialDeposit),
       );
-      return refreshAccounts();
+
+      // 3. Refresh account list from server
+      const updated = await refreshAccounts();
+
+      // 4. Find the newly created account (matched by name) and store its balance
+      const newAcc = updated?.find(a => a.accountName === accountData.accountName);
+      if (newAcc) {
+        const storedBalances = await AsyncStorage.getItem(`balances_${user.email}`);
+        const balanceMap = storedBalances ? JSON.parse(storedBalances) : {};
+        balanceMap[newAcc.iban] = parseFloat(accountData.initialDeposit);
+        await AsyncStorage.setItem(`balances_${user.email}`, JSON.stringify(balanceMap));
+        // Re-apply merged balances
+        return refreshAccounts();
+      }
+      return updated;
     } finally {
       setLoading(false);
     }
@@ -168,37 +207,50 @@ export const useAuth = () => useContext(AuthContext);
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * The getIbanByEmail endpoint can return several shapes depending on the
- * server version. This normalises all of them into our account array format.
+ * Normalise any shape the getIbanByEmail endpoint might return into a flat
+ * array of { id, accountName, iban, balance, accountHolder, createdAt }.
+ *
+ * Known Prisma model fields for MONETIS:
+ *   userAccount: { id, user_id, type, iban, amount, name, created_at }
  */
 function normaliseIbanResponse(data) {
   if (!data) return [];
 
-  // Already an array of account objects
-  if (Array.isArray(data)) {
-    return data.map((item, i) => ({
-      id: item.id || item._id || String(i),
-      accountName: item.name || item.accountName || `Account ${i + 1}`,
-      iban: item.iban || item.IBAN || '',
-      balance: parseFloat(item.balance ?? item.amount ?? 0),
-      accountHolder: item.accountHolder || '',
-      createdAt: item.createdAt || new Date().toISOString(),
-    }));
+  // ── unwrap common envelope keys ──────────────────────────────────────────
+  const candidates = [
+    data.mappedAccounts,                          // ← actual MONETIS key
+    data.accounts, data.ibans, data.data, data.userAccounts,
+    data.result, data.results, data.body,
+  ];
+  for (const c of candidates) {
+    if (Array.isArray(c) && c.length > 0) return normaliseIbanResponse(c);
   }
 
-  // Object with an "accounts" or "ibans" array
-  const arr = data.accounts || data.ibans || data.data || [];
-  if (Array.isArray(arr)) return normaliseIbanResponse(arr);
+  // ── top-level array ───────────────────────────────────────────────────────
+  if (Array.isArray(data)) {
+    return data
+      .filter(item => item && typeof item === 'object')
+      .map((item, i) => ({
+        id:            String(item.id   || item._id   || item.iban || i),
+        accountName:   item.name        || item.accountName  || item.type || `Account ${i + 1}`,
+        type:          item.type        || 'user',
+        iban:          item.iban        || item.IBAN         || '',
+        // API doesn't return balance — use locally tracked value if available
+        balance:       parseFloat(item.amount ?? item.balance ?? item.value ?? 0),
+        accountHolder: item.accountHolder || item.owner || '',
+        createdAt:     item.created_at  || item.createdAt   || new Date().toISOString(),
+      }));
+  }
 
-  // Single account object
-  if (data.iban || data.IBAN) {
+  // ── single account object ─────────────────────────────────────────────────
+  if (data.iban || data.IBAN || data.amount !== undefined) {
     return [{
-      id: data.id || data._id || '0',
-      accountName: data.name || data.accountName || 'Account',
-      iban: data.iban || data.IBAN,
-      balance: parseFloat(data.balance ?? data.amount ?? 0),
-      accountHolder: data.accountHolder || '',
-      createdAt: data.createdAt || new Date().toISOString(),
+      id:            String(data.id || data._id || 0),
+      accountName:   data.name || data.accountName || data.type || 'Account',
+      iban:          data.iban || data.IBAN || '',
+      balance:       parseFloat(data.amount ?? data.balance ?? 0),
+      accountHolder: data.accountHolder || data.owner || '',
+      createdAt:     data.created_at || data.createdAt || new Date().toISOString(),
     }];
   }
 

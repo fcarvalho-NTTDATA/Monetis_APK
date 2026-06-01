@@ -91,7 +91,7 @@ export async function apiGetIbans(email, password) {
 export async function apiAddMoney(email, password, amount) {
   return request('POST', '/api/users/api/addMoney', {
     headers: authHeaders(email, password),
-    body: { amount: String(amount) },
+    body: { amount: parseFloat(amount) },  // API expects Float, not String
   });
 }
 
